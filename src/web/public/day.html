@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Day view · Water Well Crawler</title><link rel="stylesheet" href="/static/app.css"></head>
+<body><main><div id="out">Loading…</div></main>
+<script type="module">
+import { $, api, esc, fmt, dur, time, nav, pill, status, countTable, APPROACHES, KINDS, KIND_LABEL } from '/static/app.js';
+nav();
+const [, , day, state, county] = location.pathname.split('/');
+try {
+  const d = await api(`/api/data/v1/days/${day}?state=${state}&county=${county}`);
+  const g = d.groups[0];
+  const matches = Object.fromEntries((g.matches ?? []).map((m) => [m.confidence, m.n]));
+  $('#out').innerHTML = `<h1>${esc(g.county)}, ${g.state} — ${day}</h1>
+    <div class="card"><h2>Runs</h2><table><tr><th>Started</th><th>Run</th><th>Status</th><th>Active</th><th>Approaches</th>${KINDS.map((k) => `<th class="num">${KIND_LABEL[k]}</th>`).join('')}</tr>
+    ${g.runs.map((r) => `<tr><td>${time(r.started_at)}</td><td><a href="/runs/${r.id}"><code>${esc(r.id)}</code></a></td><td>${status(r.status)}</td><td>${dur(r.active_ms)}</td><td>${(r.approaches ?? []).map(pill).join(' ')}</td>${KINDS.map((k) => `<td class="num">${fmt(r.counts[k])}</td>`).join('')}</tr>`).join('')}</table></div>
+    <div class="card"><h2>Combined, by approach</h2>${countTable(APPROACHES.map((a) => [pill(a), g.by_approach[a] ?? {}]))}</div>
+    <div class="card"><h2>By source</h2><table><tr><th>Source</th>${KINDS.map((k) => `<th class="num">${KIND_LABEL[k]}</th>`).join('')}<th>Approach records</th></tr>
+    ${Object.entries(g.sources).map(([s, c]) => `<tr><td><a href="/explore?day=${day}&state=${state}&county=${county}&source=${encodeURIComponent(s)}">${esc(s)}</a></td>${KINDS.map((k) => `<td class="num">${fmt(c[k])}</td>`).join('')}<td class="small">${APPROACHES.filter((a) => c[a]).map((a) => `${a} ${fmt(c[a])}`).join(' · ')}</td></tr>`).join('')}</table></div>
+    <div class="card"><h2>Duplicate flags (day scope)</h2><p>exact ID ${fmt(matches.exact_id)} · likely ${fmt(matches.likely)} · possible ${fmt(matches.possible)} — <a href="/api/data/v1/matches?scope=day&day=${day}&county=${county}">list (Data API)</a></p></div>
+    <p><a class="btn" href="/api/days/${day}/${state}/${county}/export?format=csv">Export CSV</a> <a class="btn" href="/api/days/${day}/${state}/${county}/export?format=json">Export JSON</a> <a class="btn" href="/explore?day=${day}&state=${state}&county=${county}">Explore</a></p>`;
+} catch (err) { $('#out').innerHTML = `<p class="st-failed">${esc(err.message)}</p>`; }
+</script></body></html>

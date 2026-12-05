@@ -1,34 +1,73 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Water Well Crawler</title>
-  <link rel="stylesheet" href="/static/app.css">
-</head>
-<body data-page="home">
-  <header class="top"><a class="brand" href="/">Water Well Crawler</a><nav><a href="/" aria-current="page">New crawl</a><a href="/runs">Run history</a></nav></header>
-  <main>
-    <h1>Collect public well data for a county</h1>
-    <form id="crawl-form" class="panel form">
-      <label>State
-        <select id="state" required><option value="">Choose a state</option></select>
-      </label>
-      <label>County
-        <select id="county" required disabled><option value="">Choose a state first</option></select>
-      </label>
-      <button id="start" type="submit" disabled>Start crawl</button>
-    </form>
-    <p id="error" class="error" role="alert" hidden></p>
-    <section id="plan" hidden>
-      <h2>Sources this crawl will try</h2>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Source</th><th>Publisher</th><th>Access</th><th>Terms</th><th>Note</th></tr></thead>
-        <tbody id="plan-rows"></tbody>
-      </table></div>
-      <label class="check"><input type="checkbox" id="allow-unreviewed"> Also try sources whose terms haven't been reviewed</label>
-    </section>
-  </main>
-  <script type="module" src="/static/app.js"></script>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><title>New crawl · Water Well Crawler</title><link rel="stylesheet" href="/static/app.css"></head>
+<body><main>
+<h1>New crawl</h1>
+<form id="f" class="card">
+  <div class="row">
+    <div><label for="state">State</label><select id="state" required></select></div>
+    <div><label for="county">County</label><select id="county" required></select></div>
+  </div>
+  <label>Approaches</label>
+  <div id="approaches"></div>
+  <p class="muted small" id="shares"></p>
+  <label for="seeds">Seed URLs (optional, one per line)</label>
+  <textarea id="seeds" placeholder="https://..."></textarea>
+  <div id="seedKinds" class="small muted"></div>
+  <details><summary>Advanced</summary>
+    <div class="row">
+      <div><label for="minutes">Max minutes</label><input id="minutes" type="number" min="1"></div>
+      <div><label for="records">Max records</label><input id="records" type="number" min="1"></div>
+      <div><label for="downloads">Max downloads</label><input id="downloads" type="number" min="1"></div>
+    </div>
+  </details>
+  <h3>What will happen</h3>
+  <div id="plan" class="small"></div>
+  <p class="small muted">County and state sources (government websites, ArcGIS services, files, document archives) are discovered when the run starts. Nothing about a county is built in.</p>
+  <p><button class="primary" type="submit">Start crawl</button> <span id="err" class="st-failed"></span></p>
+</form>
+</main>
+<script type="module">
+import { $, api, esc, fmt, nav, APPROACHES, APPROACH_LABEL, pill } from '/static/app.js';
+nav();
+const info = await api('/api/collectors');
+const states = await api('/api/states');
+$('#state').innerHTML = states.map((s) => `<option value="${s.code}" ${s.code === 'NC' ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+async function counties() {
+  const list = await api(`/api/states/${$('#state').value}/counties`);
+  $('#county').innerHTML = list.map((c) => `<option value="${c.geoid}">${esc(c.name)}</option>`).join('');
+}
+$('#state').onchange = counties;
+await counties();
+$('#approaches').innerHTML = APPROACHES.map((a) => `<label style="font-weight:normal;display:inline-block;margin-right:16px"><input type="checkbox" name="ap" value="${a}" checked> ${APPROACH_LABEL[a]}</label>`).join('');
+const selected = () => [...document.querySelectorAll('input[name=ap]:checked')].map((x) => x.value);
+function shares() {
+  const sel = selected();
+  const b = info.budget;
+  const rec = Number($('#records').value) || b.records;
+  const min = Number($('#minutes').value) || b.durationMs / 60000;
+  $('#shares').textContent = sel.length ? `Each approach gets 1/${sel.length} of the budget: ${fmt(Math.floor(rec / sel.length))} records, ${fmt(Math.floor((Number($('#downloads').value) || b.downloads) / sel.length))} downloads and ${Math.floor(b.inflight / sel.length)} request slots, within a ${min}-minute run. Unused budget passes to approaches still working.` : 'Select at least one approach.';
+  $('#plan').innerHTML = sel.map((a) => `<div>${pill(a)} nationwide: ${info.collectors.filter((c) => c.approach === a && c.nationwide).map((c) => esc(c.name)).join(', ') || 'none'}; discovered: ${info.collectors.filter((c) => c.approach === a && !c.nationwide).map((c) => esc(c.name)).join(', ')}</div>`).join('');
+}
+document.querySelectorAll('input[name=ap], #records, #minutes, #downloads').forEach((el) => el.addEventListener('input', shares));
+shares();
+$('#seeds').oninput = () => {
+  $('#seedKinds').innerHTML = $('#seeds').value.split('\n').map((s) => s.trim()).filter(Boolean).map((s) => {
+    let kind = 'not a URL';
+    try { const u = new URL(s); kind = !/^https?:$/.test(u.protocol) ? 'not http(s)' : /\/rest\/services\//i.test(u.pathname) ? 'ArcGIS service (API)' : /\.(csv|xlsx?|zip|geojson|json|pdf|tiff?|jpe?g|png)$/i.test(u.pathname) ? 'file (download)' : 'page (browser)'; } catch {}
+    return `<div>${esc(s)} → ${kind}</div>`;
+  }).join('');
+};
+$('#f').onsubmit = async (e) => {
+  e.preventDefault();
+  $('#err').textContent = '';
+  const n = (id) => Number($(id).value) || undefined;
+  try {
+    const run = await api('/api/runs', { method: 'POST', body: JSON.stringify({
+      state: $('#state').value, county: $('#county').value, approaches: selected(),
+      seedUrls: $('#seeds').value.split('\n').map((s) => s.trim()).filter(Boolean),
+      budget: { durationMs: n('#minutes') ? n('#minutes') * 60000 : undefined, records: n('#records'), downloads: n('#downloads') },
+    }) });
+    location.href = `/runs/${run.id}`;
+  } catch (err) { $('#err').textContent = err.message; }
+};
+</script></body></html>

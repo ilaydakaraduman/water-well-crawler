@@ -17,7 +17,7 @@ const PATTERNS = [
   /\b((?:[a-z0-9-]+\.)+(?:gov|us))\b/gi, // government-style names anywhere, comments included
 ];
 const ALLOWED = (h: string) =>
-  h in NATIONWIDE_HOSTS || /(^|\.)example\./.test(h) || /^[a-z]+\.(ts|js)$/.test(h);
+  h in NATIONWIDE_HOSTS || /(^|\.)example\./.test(h) || /^[a-z]+\.(ts|js)$/.test(h) || h === '127.0.0.1' || /^\.+$/.test(h); // loopback server, "https://..." placeholders
 // Place names and agency acronyms of the two validation counties: they may appear only in census data.
 const PLACES = /\b(mecklenburg|wake county|charlotte|raleigh|ncdeq|ncdwr|ncdenr|meckgis|wakegov)\b/i;
 

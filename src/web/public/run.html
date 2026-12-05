@@ -1,60 +1,64 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Crawl Run</title>
-  <link rel="stylesheet" href="/static/app.css">
-</head>
-<body data-page="run">
-  <header class="top"><a class="brand" href="/">Water Well Crawler</a><nav><a href="/">New crawl</a><a href="/runs">Run history</a></nav></header>
-  <main>
-    <div class="title-row">
-      <div>
-        <h1 id="title">Loading</h1>
-        <p class="muted"><span id="status" class="pill"></span> <span id="elapsed"></span></p>
-      </div>
-      <div class="actions">
-        <button id="cancel" class="secondary" hidden>Cancel</button>
-        <a id="log-link" class="button secondary">View log</a>
-      </div>
-    </div>
-
-    <h2>Progress by source</h2>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Source</th><th>Status</th><th class="n">Pages</th><th class="n">Wells</th><th class="n">Levels</th><th class="n">Quality</th><th>Current step or reason</th></tr></thead>
-      <tbody id="sources"></tbody>
-    </table></div>
-
-    <div class="title-row results-head">
-      <h2>Results</h2>
-      <div class="actions">
-        <a id="export-csv" class="button secondary">Export CSV</a>
-        <a id="export-json" class="button secondary">Export JSON</a>
-      </div>
-    </div>
-    <div class="filters">
-      <label>Source <select id="filter-source"><option value="">All sources</option></select></label>
-      <label>Type
-        <select id="filter-type">
-          <option value="wells">Wells</option>
-          <option value="water_levels">Water levels</option>
-          <option value="water_quality">Water quality</option>
-          <option value="driller_reports">Driller reports</option>
-        </select>
-      </label>
-      <label>Filter <input id="filter-q" type="search" placeholder="ID, name, characteristic"></label>
-    </div>
-    <div class="table-wrap"><table>
-      <thead><tr id="result-head"></tr></thead>
-      <tbody id="result-rows"></tbody>
-    </table></div>
-    <div class="pager">
-      <button id="prev" class="secondary">Previous</button>
-      <span id="page-info" class="muted"></span>
-      <button id="next" class="secondary">Next</button>
-    </div>
-  </main>
-  <script type="module" src="/static/app.js"></script>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><title>Run · Water Well Crawler</title><link rel="stylesheet" href="/static/app.css"></head>
+<body><main>
+<div id="head"></div>
+<details class="card" id="discovery"><summary>Discovery</summary><div id="disc"></div></details>
+<div class="grid3" id="approaches"></div>
+<div class="card"><h2>Results</h2><div id="results"></div></div>
+<div class="card"><h2>Live log</h2><div class="log" id="log"></div></div>
+</main>
+<script type="module">
+import { $, api, esc, fmt, dur, time, nav, pill, status, countTable, APPROACHES, APPROACH_LABEL, KINDS, KIND_LABEL } from '/static/app.js';
+nav();
+const id = location.pathname.split('/')[2];
+let detail;
+async function load() {
+  detail = await api(`/api/runs/${id}`);
+  render();
+}
+function render() {
+  const { run, sessions, collectors, discovered } = detail;
+  const budget = run.budget ?? {};
+  const active = ['running', 'stopping', 'queued'].includes(run.status);
+  $('#head').innerHTML = `<h1>${esc(run.county_name)}, ${esc(run.state_code)} — ${status(run.status)}</h1>
+    <div class="card row"><div>Run <code>${esc(run.id)}</code><br>Collection day <a href="/days/${run.collection_day}/${run.state_code}/${run.county_geoid}">${run.collection_day}</a> · ${esc(run.timezone)}</div>
+    <div>Active time ${dur(run.active_ms)} · ${sessions.length} session(s)${run.resume_count ? ` · resumed ${run.resume_count}×` : ''}<br><span class="small muted">Folder data/runs/${run.collection_day}/${esc(run.id)}</span></div>
+    <div style="margin-left:auto">${active ? '<button id="stop">Stop</button>' : ''}${['stopped', 'interrupted'].includes(run.status) ? '<button id="resume" class="primary">Resume</button>' : ''}
+    <a class="btn" href="/runs/${id}/log">Log</a> <a class="btn" href="/api/runs/${id}/export?format=csv">Export CSV</a> <a class="btn" href="/api/runs/${id}/export?format=json">Export JSON</a></div></div>`;
+  $('#stop')?.addEventListener('click', async () => { await api(`/api/runs/${id}/stop`, { method: 'POST', body: '{}' }); load(); });
+  $('#resume')?.addEventListener('click', async () => { await api(`/api/runs/${id}/resume`, { method: 'POST', body: '{}' }); load(); });
+  const acc = discovered.filter((d) => !String(d.terms_decision).startsWith('skipped:'));
+  $('#disc').innerHTML = `<p>County boundary: ${esc(budget.boundary ?? 'pending')}. ${discovered.length} candidates, ${acc.length} accepted.</p>
+    <table><tr><th>Kind</th><th>Source</th><th>Host</th><th>Decision</th><th>Found by</th><th class="num">Score</th></tr>${discovered.sort((a, b) => b.score - a.score).map((d) =>
+      `<tr><td>${esc(d.kind)}</td><td>${esc(d.title)}</td><td><a href="${esc(d.url)}" target="_blank" rel="noreferrer">${esc(d.host)}</a></td><td class="${String(d.terms_decision).startsWith('skipped') ? 'st-skipped' : 'st-completed'}" title="${esc(d.terms_evidence ?? '')}">${esc(d.terms_decision)}</td><td>${esc(d.discovered_by)}</td><td class="num">${Number(d.score).toFixed(0)}</td></tr>`).join('')}</table>`;
+  const approaches = run.options.approaches ?? APPROACHES;
+  $('#approaches').innerHTML = approaches.map((a) => {
+    const rows = collectors.filter((c) => c.approach === a);
+    const u = budget.usage?.[a];
+    const st = budget.approachStatus?.[a] ?? (active ? 'running' : '—');
+    const share = u ? u.share.records + u.received.records : 0;
+    const pct = share ? Math.min(100, (u.used.records / share) * 100) : 0;
+    return `<div class="card"><h2>${pill(a)} ${APPROACH_LABEL[a]} — ${status(st)}</h2>
+      ${u ? `<div class="small">Records ${fmt(u.used.records)} / ${fmt(share)} (share ${fmt(u.share.records)}${u.received.records ? `, +${fmt(u.received.records)} received` : ''}) · downloads ${fmt(u.used.downloads)} · ${u.slots} slots</div><div class="bar"><span style="width:${pct}%"></span></div>` : ''}
+      <table><tr><th>Collector / source</th><th>Status</th><th class="num">Pages</th><th class="num">Records</th></tr>${rows.map((c) => {
+        const recs = c.wells + c.water_levels + c.water_quality + c.driller_reports + c.documents;
+        return `<tr><td>${esc(c.collector_id)}<br><span class="small muted">${esc(c.source_name ?? c.source_id)}</span>${c.reason_code ? `<br><span class="small st-skipped">${esc(c.reason_code)}: ${esc(String(c.reason_detail ?? '').slice(0, 160))}</span>` : ''}${c.manual_url ? `<br><a class="small" href="${esc(c.manual_url)}" target="_blank" rel="noreferrer">open manually</a>` : ''}</td><td>${status(c.status)}${c.phase ? `<br><span class="small muted">${esc(c.phase)}</span>` : ''}</td><td class="num">${fmt(c.pages_visited)}</td><td class="num">${fmt(recs)}</td></tr>`;
+      }).join('') || '<tr><td colspan="4" class="muted">No work yet</td></tr>'}</table></div>`;
+  }).join('');
+  const per = approaches.map((a) => [pill(a), Object.fromEntries(KINDS.map((k) => [k, collectors.filter((c) => c.approach === a).reduce((n, c) => n + (c[k] ?? 0), 0)]))]);
+  $('#results').innerHTML = `${countTable(per)}<p><a href="/explore?run=${id}">Open in the data explorer</a> · <a href="/api/data/v1/runs/${id}/records?kind=wells">Data API (JSON)</a></p>`;
+}
+await load();
+const es = new EventSource(`/api/runs/${id}/events`);
+let timer;
+const refresh = () => { clearTimeout(timer); timer = setTimeout(load, 700); };
+es.addEventListener('log', (m) => {
+  const e = JSON.parse(m.data);
+  const div = document.createElement('div');
+  div.className = e.level;
+  div.textContent = `${new Date(e.time).toLocaleTimeString()} ${e.approach ? `[${e.approach}] ` : ''}${e.msg}`;
+  $('#log').append(div);
+  $('#log').scrollTop = $('#log').scrollHeight;
+});
+for (const t of ['collector:status', 'collector:progress', 'approach:status', 'approach:budget', 'discovery:step', 'run:status', 'run:finished']) es.addEventListener(t, refresh);
+</script></body></html>

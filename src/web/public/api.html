@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Data API · Water Well Crawler</title><link rel="stylesheet" href="/static/app.css"></head>
+<body><main>
+<h1>Data API <span class="muted small">(read-only, localhost)</span></h1>
+<div class="card"><p>Base path <code>/api/data/v1</code>. Only <code>GET</code> and <code>HEAD</code>. JSON by default, CSV with <code>format=csv</code>. Unknown parameters are rejected with <code>400 BAD_FILTER</code>. Requests must use the host <code>127.0.0.1</code> or <code>localhost</code>.</p></div>
+<div class="card"><h2>Endpoints</h2><table id="ep"></table></div>
+<div class="card"><h2>Filters</h2><table id="filters"></table></div>
+<div class="card"><h2>Examples from your data</h2><ul id="ex"></ul></div>
+<div class="card"><h2>Kinds and columns</h2><div id="kinds"></div></div>
+</main>
+<script type="module">
+import { $, api, esc, nav } from '/static/app.js';
+nav();
+const meta = await api('/api/data/v1/meta');
+const EP = [
+  ['/meta', 'Kinds, columns, sortable columns, enums, limits'], ['/days', 'Collection days, newest first, with state/county groups and counts per kind and approach'],
+  ['/days/:day', 'One day: groups with runs and totals'], ['/days/:day/records', 'Records collected that day'], ['/records', 'Records (full rows with kind, a summary without)'],
+  ['/records/:kind/:id', 'One record with provenance, raw file, documents and duplicate flags'], ['/runs', 'Runs (filter by day, county, status)'],
+  ['/runs/:runId', 'Run with sessions, budgets, collectors, discovered sources'], ['/runs/:runId/records', 'Records of one run'], ['/runs/:runId/discovered', 'Discovered sources and decisions'],
+  ['/files', 'Stored documents and data files (include_raw=true adds raw responses)'], ['/files/:fileId', 'File metadata'], ['/files/:fileId/content', 'The file itself'], ['/matches', 'Duplicate flags'],
+];
+$('#ep').innerHTML = `<tr><th>Path</th><th>Returns</th></tr>${EP.map(([p, d]) => `<tr><td><code>${p}</code></td><td>${d}</td></tr>`).join('')}`;
+const FDESC = { day: 'YYYY-MM-DD', from: 'start day (inclusive)', to: 'end day (inclusive)', state: 'code or FIPS', county: 'name, FIPS or GEOID', source: 'source_id, comma list, prefix*', acquisition_method: meta.enums.acquisition_method.join(', '), kind: Object.keys(meta.kinds).join(', '), run: 'run id(s)', county_assignment: meta.enums.county_assignment.join(', '), confidence: 'high, medium, low', q: 'free text; "quoted phrase"', sort: 'see columns', order: 'asc, desc', limit: `≤ ${meta.limits.json} JSON, ≤ ${meta.limits.csv} CSV`, offset: 'paging', format: 'json, csv' };
+$('#filters').innerHTML = `<tr><th>Param</th><th>Values</th></tr>${meta.filters.map((f) => `<tr><td><code>${f}</code></td><td>${esc(FDESC[f] ?? '')}</td></tr>`).join('')}`;
+const days = (await api('/api/data/v1/days')).items;
+const d = days[0];
+const g = d?.groups[0];
+const ex = d ? [
+  `/api/data/v1/days`, `/api/data/v1/days/${d.day}`, `/api/data/v1/days/${d.day}/records?state=${g.state}&county=${g.county_geoid}&kind=wells`,
+  `/api/data/v1/records?day=${d.day}&county=${g.county_geoid}&kind=wells&acquisition_method=browser`,
+  `/api/data/v1/records?day=${d.day}&county=${g.county_geoid}&kind=water_quality&q=nitrate&format=csv&limit=50000`,
+  `/api/data/v1/files?day=${d.day}&county=${g.county_geoid}&doc_kind=driller_report`, `/api/data/v1/matches?scope=day&day=${d.day}&county=${g.county_geoid}`,
+] : ['/api/data/v1/meta', '/api/data/v1/days'];
+$('#ex').innerHTML = ex.map((u) => `<li><a href="${u}"><code>${esc(u)}</code></a></li>`).join('');
+$('#kinds').innerHTML = Object.entries(meta.kinds).map(([k, v]) => `<h3>${k}</h3><p class="small mono">${v.columns.join(', ')}</p>`).join('');
+</script></body></html>

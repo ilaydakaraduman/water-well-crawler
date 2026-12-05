@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>History · Water Well Crawler</title><link rel="stylesheet" href="/static/app.css"></head>
+<body><main>
+<h1>Run history, by collection day</h1>
+<form id="f" class="card row">
+  <div><label for="from">From</label><input id="from" type="date"></div>
+  <div><label for="to">To</label><input id="to" type="date"></div>
+  <div><label for="state">State</label><input id="state" type="text" size="4" placeholder="NC"></div>
+  <div><label for="county">County</label><input id="county" type="text" size="14" placeholder="name or GEOID"></div>
+  <div><button type="submit">Filter</button></div>
+  <div class="small muted" id="apiurl"></div>
+</form>
+<div id="days"></div>
+</main>
+<script type="module">
+import { $, api, esc, fmt, dur, time, nav, pill, status, countTable, APPROACHES, KINDS, KIND_LABEL } from '/static/app.js';
+nav();
+const params = new URLSearchParams(location.search);
+for (const k of ['from', 'to', 'state', 'county']) $(`#${k}`).value = params.get(k) ?? '';
+async function load() {
+  const q = new URLSearchParams();
+  for (const k of ['from', 'to', 'state', 'county']) if ($(`#${k}`).value) q.set(k, $(`#${k}`).value);
+  history.replaceState(null, '', `?${q}`);
+  const url = `/api/data/v1/days?${q}`;
+  $('#apiurl').innerHTML = `Data API: <a href="${url}"><code>${esc(url)}</code></a>`;
+  let days;
+  try { days = (await api(url)).items; } catch (err) { $('#days').innerHTML = `<p class="st-failed">${esc(err.message)}</p>`; return; }
+  if (!days.length) { $('#days').innerHTML = '<p class="muted">No runs yet.</p>'; return; }
+  $('#days').innerHTML = days.map((d, i) => `<details class="card" ${i === 0 ? 'open' : ''} data-day="${d.day}">
+    <summary>${d.day} — ${d.runs} run(s), ${fmt(KINDS.reduce((n, k) => n + (d.counts[k] ?? 0), 0))} records (${APPROACHES.map((a) => `${a} ${fmt(d.counts[a])}`).join(' · ')})</summary>
+    <div class="groups">Loading…</div></details>`).join('');
+  for (const el of document.querySelectorAll('details[data-day]')) {
+    const fill = async () => {
+      if (el.dataset.loaded) return;
+      el.dataset.loaded = '1';
+      const q2 = new URLSearchParams();
+      if ($('#state').value) q2.set('state', $('#state').value);
+      if ($('#county').value) q2.set('county', $('#county').value);
+      const day = await api(`/api/data/v1/days/${el.dataset.day}?${q2}`);
+      el.querySelector('.groups').innerHTML = day.groups.map((g) => `<h3><a href="/days/${day.day}/${g.state}/${g.county_geoid}">${esc(g.county)}, ${g.state}</a> <span class="muted small">GEOID ${g.county_geoid}</span></h3>
+        <table><tr><th>Started</th><th>Run</th><th>Status</th><th>Active</th><th>Approaches</th>${KINDS.map((k) => `<th class="num">${KIND_LABEL[k]}</th>`).join('')}<th>Records by approach</th><th></th></tr>
+        ${g.runs.map((r) => `<tr><td>${time(r.started_at)}</td><td><a href="/runs/${r.id}"><code>${esc(r.id)}</code></a></td><td>${status(r.status)}</td><td>${dur(r.active_ms)}</td><td>${(r.approaches ?? []).map(pill).join(' ')}</td>
+          ${KINDS.map((k) => `<td class="num">${fmt(r.counts[k])}</td>`).join('')}<td class="small">${APPROACHES.map((a) => `${a} ${fmt(r.counts[a])}`).join(' · ')}</td>
+          <td class="small"><a href="/runs/${r.id}/log">log</a> · <a href="/explore?run=${r.id}">explore</a></td></tr>`).join('')}</table>`).join('');
+    };
+    el.addEventListener('toggle', () => el.open && fill());
+    if (el.open) fill();
+  }
+}
+$('#f').onsubmit = (e) => { e.preventDefault(); load(); };
+load();
+</script></body></html>

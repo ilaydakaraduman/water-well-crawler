@@ -1,42 +1,30 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Run Log</title>
-  <link rel="stylesheet" href="/static/app.css">
-</head>
-<body data-page="log">
-  <header class="top"><a class="brand" href="/">Water Well Crawler</a><nav><a href="/">New crawl</a><a href="/runs">Run history</a></nav></header>
-  <main>
-    <div class="title-row">
-      <div><h1 id="title">Run log</h1><p class="muted"><a id="back">Back to results</a></p></div>
-      <div class="actions">
-        <a id="dl-jsonl" class="button secondary" download>log.jsonl</a>
-        <a id="dl-json" class="button secondary" download>summary.json</a>
-        <a id="dl-md" class="button secondary" download>summary.md</a>
-      </div>
-    </div>
-    <section id="summary" class="panel" hidden>
-      <p id="summary-line"></p>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Source</th><th>Status</th><th class="n">Pages</th><th class="n">Wells</th><th class="n">Levels</th><th class="n">Quality</th><th>Time</th><th>Reason</th></tr></thead>
-        <tbody id="summary-rows"></tbody>
-      </table></div>
-      <ul id="notes" class="notes"></ul>
-    </section>
-    <h2>Events</h2>
-    <div class="filters">
-      <label>Level
-        <select id="level"><option value="">All</option><option value="info">Info</option><option value="warn">Warn</option><option value="error">Error</option></select>
-      </label>
-      <label>Source <select id="source"><option value="">All sources</option></select></label>
-    </div>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Time</th><th>Level</th><th>Source</th><th>Message</th></tr></thead>
-      <tbody id="events"></tbody>
-    </table></div>
-  </main>
-  <script type="module" src="/static/app.js"></script>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8"><title>Run log · Water Well Crawler</title><link rel="stylesheet" href="/static/app.css"></head>
+<body><main>
+<h1>Run log <span id="rid" class="mono"></span></h1>
+<form id="f" class="card row">
+  <div><label for="level">Level</label><select id="level"><option value="">info and up</option><option>warn</option><option>error</option></select></div>
+  <div><label for="approach">Approach</label><select id="approach"><option value="">all</option><option>api</option><option>browser</option><option>download</option></select></div>
+  <div><button type="submit">Filter</button></div>
+  <div><a id="raw" class="btn">log.jsonl (all levels)</a> <a id="back" class="btn">Back to run</a></div>
+</form>
+<div class="card"><table id="t"></table></div>
+</main>
+<script type="module">
+import { $, api, esc, nav } from '/static/app.js';
+nav();
+const id = location.pathname.split('/')[2];
+$('#rid').textContent = id;
+$('#raw').href = `/api/runs/${id}/log.jsonl`;
+$('#back').href = `/runs/${id}`;
+async function load() {
+  const q = new URLSearchParams();
+  if ($('#level').value) q.set('level', $('#level').value);
+  if ($('#approach').value) q.set('approach', $('#approach').value);
+  const rows = await api(`/api/runs/${id}/log?${q}`);
+  $('#t').innerHTML = `<tr><th>Time</th><th>Level</th><th>Approach</th><th>Collector</th><th>Event</th><th>Message</th></tr>${rows.map((r) =>
+    `<tr class="st-${r.level === 'error' ? 'failed' : r.level === 'warn' ? 'skipped' : ''}"><td class="small">${new Date(r.time).toLocaleTimeString()}</td><td>${esc(r.level)}</td><td>${esc(r.approach ?? '')}</td><td class="small">${esc(r.collector_id ?? '')}</td><td class="small mono">${esc(r.event)}</td><td>${esc(r.msg)}</td></tr>`).join('')}`;
+}
+$('#f').onsubmit = (e) => { e.preventDefault(); load(); };
+load();
+</script></body></html>

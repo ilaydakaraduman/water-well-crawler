@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Data explorer · Water Well Crawler</title><link rel="stylesheet" href="/static/app.css"></head>
+<body><main>
+<h1>Data explorer</h1>
+<form id="f" class="card">
+  <div class="row">
+    <div><label for="day">Day</label><input id="day" type="date"></div>
+    <div><label for="from">From</label><input id="from" type="date"></div>
+    <div><label for="to">To</label><input id="to" type="date"></div>
+    <div><label for="state">State</label><input id="state" type="text" size="4"></div>
+    <div><label for="county">County</label><input id="county" type="text" size="12"></div>
+    <div><label for="kind">Kind</label><select id="kind"><option value="">all (summary)</option><option>wells</option><option>water_levels</option><option>water_quality</option><option>driller_reports</option><option>documents</option></select></div>
+  </div>
+  <div class="row">
+    <div><label for="source">Source</label><input id="source" type="text" size="22" list="sources" placeholder="id, or prefix*"><datalist id="sources"></datalist></div>
+    <div><label for="acquisition_method">Approach</label><select id="acquisition_method"><option value="">all</option><option>api</option><option>browser</option><option>download</option></select></div>
+    <div><label for="county_assignment">County assignment</label><select id="county_assignment"><option value="">all</option></select></div>
+    <div><label for="confidence">Confidence</label><select id="confidence"><option value="">all</option><option>high</option><option>medium</option><option>low</option></select></div>
+    <div><label for="run">Run</label><input id="run" type="text" size="26"></div>
+    <div><label for="q">Text</label><input id="q" type="text" size="16"></div>
+    <div><button class="primary" type="submit">Search</button></div>
+  </div>
+  <p class="small">Data API: <code id="apiurl"></code> <button type="button" id="copy">Copy</button> <a id="openjson" class="btn" target="_blank">Open JSON</a> <a id="opencsv" class="btn">Open CSV</a></p>
+</form>
+<div class="card"><div id="summary" class="small muted"></div><div style="overflow:auto"><table id="t"></table></div><p id="pager"></p></div>
+<div id="drawer" class="drawer" hidden></div>
+</main>
+<script type="module">
+import { $, api, esc, fmt, nav, pill } from '/static/app.js';
+nav();
+const FIELDS = ['day', 'from', 'to', 'state', 'county', 'kind', 'source', 'acquisition_method', 'county_assignment', 'confidence', 'run', 'q'];
+const meta = await api('/api/data/v1/meta');
+$('#county_assignment').innerHTML += meta.enums.county_assignment.map((a) => `<option>${a}</option>`).join('');
+const params = new URLSearchParams(location.search);
+for (const f of FIELDS) if (params.get(f)) $(`#${f}`).value = params.get(f);
+let offset = Number(params.get('offset') ?? 0);
+const COLS = {
+  wells: ['source_record_id', 'name', 'latitude', 'longitude', 'well_depth_ft', 'aquifer_name'],
+  water_levels: ['well_source_record_id', 'measured_at', 'depth_to_water_ft', 'water_level_elev_ft'],
+  water_quality: ['well_source_record_id', 'sampled_at', 'characteristic', 'value_text', 'unit'],
+  driller_reports: ['report_id', 'well_source_record_id', 'completed_on', 'total_depth_ft'],
+  documents: ['kind', 'title', 'original_filename', 'content_type', 'bytes'],
+};
+function query() {
+  const q = new URLSearchParams();
+  for (const f of FIELDS) if ($(`#${f}`).value) q.set(f, $(`#${f}`).value);
+  if (offset) q.set('offset', String(offset));
+  return q;
+}
+async function load() {
+  const q = query();
+  history.replaceState(null, '', `?${q}`);
+  const url = `/api/data/v1/records?${q}`;
+  $('#apiurl').textContent = url;
+  $('#openjson').href = url;
+  const csv = new URLSearchParams(q); csv.set('format', 'csv'); csv.set('limit', '50000'); csv.delete('offset');
+  $('#opencsv').href = `/api/data/v1/records?${csv}`;
+  let res;
+  try { res = await api(url); } catch (err) { $('#summary').innerHTML = `<span class="st-failed">${esc(err.message)}</span>`; $('#t').innerHTML = ''; return; }
+  const kind = $('#kind').value;
+  $('#summary').textContent = `${fmt(res.total)} records · showing ${fmt(res.offset + 1)}–${fmt(res.offset + res.items.length)}`;
+  if (!kind) {
+    $('#t').innerHTML = `<tr><th>Kind</th><th>Title</th><th>Day</th><th>Approach</th><th>Source</th><th>Run</th></tr>${res.items.map((r) =>
+      `<tr><td>${esc(r.kind)}</td><td><a href="#" data-k="${r.kind}" data-id="${r.id}">${esc(r.title)}</a></td><td>${r.collection_day}</td><td>${pill(r.acquisition_method)}</td><td class="small">${esc(r.source_id)}</td><td class="small mono">${esc(r.run_id)}</td></tr>`).join('')}`;
+  } else {
+    const cols = COLS[kind];
+    $('#t').innerHTML = `<tr>${cols.map((c) => `<th>${c}</th>`).join('')}<th>Approach</th><th>County</th><th>Source</th><th>Day</th></tr>${res.items.map((r) =>
+      `<tr>${cols.map((c, i) => `<td>${i === 0 ? `<a href="#" data-k="${kind}" data-id="${r.id}">${esc(r.data[c])}</a>` : esc(typeof r.data[c] === 'number' ? Math.round(r.data[c] * 1e5) / 1e5 : r.data[c])}</td>`).join('')}
+      <td>${pill(r.acquisition_method)}</td><td class="small">${esc(r.county_assignment.method)} (${esc(r.county_assignment.confidence)})</td><td class="small">${esc(r.source.name ?? r.source.id)}</td><td>${r.collection_day}</td></tr>`).join('')}`;
+  }
+  $('#pager').innerHTML = `${res.offset > 0 ? '<button id="prev">Previous</button>' : ''} ${res.next_offset !== null ? '<button id="next">Next</button>' : ''}`;
+  $('#prev')?.addEventListener('click', () => { offset = Math.max(0, offset - res.limit); load(); });
+  $('#next')?.addEventListener('click', () => { offset = res.next_offset; load(); });
+}
+$('#t').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-id]');
+  if (!a) return;
+  e.preventDefault();
+  openRecord(a.dataset.k, a.dataset.id);
+});
+async function openRecord(kind, id) {
+  const r = await api(`/api/data/v1/records/${kind}/${id}`);
+  const isDoc = r.kind === 'documents';
+  $('#drawer').hidden = false;
+  $('#drawer').innerHTML = `<p><button id="close">Close</button></p><h2>${esc(r.kind)} #${r.id}</h2>
+    ${isDoc && r.data.may_contain_personal_info ? '<p class="notice">This document may contain personal information. It is shown for local review only and is left out of exports unless --with-documents and EXPORT_PERSONAL_INFO=true.</p>' : ''}
+    <table><tr><th>Approach</th><td>${pill(r.acquisition_method)} (${esc(r.collector_id)})</td></tr><tr><th>Source</th><td>${esc(r.source.name)}<br><span class="small mono">${esc(r.source.id)}</span></td></tr>
+    <tr><th>Collected</th><td>${r.collection_day} · run <a href="/runs/${r.run_id}">${esc(r.run_id)}</a></td></tr>
+    <tr><th>Source URL</th><td class="small" style="word-break:break-all"><a href="${esc(r.source_url)}" target="_blank" rel="noreferrer">${esc(r.source_url)}</a></td></tr>
+    <tr><th>Raw</th><td class="small">${esc(r.raw.ref)} ${esc(r.raw.locator ?? '')} ${r.raw.url ? `<a href="${r.raw.url}" target="_blank">open</a>` : ''}</td></tr>
+    <tr><th>County</th><td>${esc(r.county_assignment.method)} (${esc(r.county_assignment.confidence)})<br><span class="small">${esc(r.county_assignment.detail)}</span></td></tr></table>
+    <h3>Data</h3><table>${Object.entries(r.data).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(typeof v === 'object' ? JSON.stringify(v) : v)}${r.field_sources[k] ? ` <span class="small muted">← ${esc(r.field_sources[k])}</span>` : ''}</td></tr>`).join('')}</table>
+    ${Object.keys(r.extra).length ? `<h3>Other source fields</h3><pre>${esc(JSON.stringify(r.extra, null, 2))}</pre>` : ''}
+    ${r.well_matches?.length ? `<h3>Possible duplicates</h3><ul>${r.well_matches.map((m) => `<li>${esc(m.scope)} · ${esc(m.confidence)} · ${esc(m.rule)} · ${esc(m.other_source)} (${esc(m.other_method)}) <a href="#" data-k="wells" data-id="${m.other.split('/').pop()}">open</a></li>`).join('')}</ul>` : ''}
+    ${r.levels ? `<p>${fmt(r.levels.n)} water levels, ${fmt(r.quality.n)} quality results from the same source.</p>` : ''}
+    ${isDoc ? `<h3>File</h3><p><a class="btn" href="${r.raw.url}" target="_blank">View file</a></p>${/pdf|image\/(png|jpeg)/.test(r.data.content_type ?? '') ? `<iframe src="${r.raw.url}" style="width:100%;height:480px;border:1px solid #ccc"></iframe>` : ''}` : ''}
+    ${r.documents?.length ? `<h3>Documents</h3><ul>${r.documents.map((d) => `<li><a href="/api/data/v1/files/${d.id}/content" target="_blank">${esc(d.title ?? d.original_filename)}</a> (${esc(d.kind)})</li>`).join('')}</ul>` : ''}`;
+  $('#close').onclick = () => { $('#drawer').hidden = true; };
+}
+$('#drawer').addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-id]');
+  if (!a) return;
+  e.preventDefault();
+  openRecord(a.dataset.k, a.dataset.id);
+});
+$('#copy').onclick = () => navigator.clipboard.writeText(location.origin + $('#apiurl').textContent);
+$('#f').onsubmit = (e) => { e.preventDefault(); offset = 0; load(); };
+const runs = await api('/api/data/v1/runs?limit=20').catch(() => ({ items: [] }));
+const srcs = new Set();
+for (const r of runs.items.slice(0, 5)) for (const c of (await api(`/api/data/v1/runs/${r.id}`)).collectors) srcs.add(c.source_id);
+$('#sources').innerHTML = [...srcs].map((s) => `<option value="${esc(s)}">`).join('');
+load();
+</script></body></html>
