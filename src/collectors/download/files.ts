@@ -7,6 +7,7 @@ import { countyField } from '../shared/vocab.ts';
 
 type Basis = { method: CountyAssignment; detail: string };
 const DOC_EXT = /\.(pdf|tiff?|jpe?g|png)(\?|$)/i;
+const WELL_TEXT = /\bwells?\b|groundwater|ground water|gw-?1|aquifer|boring|borehole|drill|water (quality|level|supply|test)|private water/i;
 
 /** Document kind from link text, title and URL (09 F3 step 2). */
 export function documentKind(text: string): DocumentInfo['kind'] {
@@ -36,6 +37,10 @@ async function processFile(item: WorkItem, ctx: CollectorContext) {
   const basis = fileBasis(item, ctx, context);
   if (DOC_EXT.test(new URL(url).pathname) && !basis) {
     throw new CrawlError('NOT_RELEVANT', `Document not tied to ${ctx.county.fullName} (no county in its link, title or publisher): ${url}`);
+  }
+  // Documents from archives are chosen by their metadata; others must be about wells or groundwater.
+  if (DOC_EXT.test(new URL(url).pathname) && !p.archiveMetadata && !p.docKind && !WELL_TEXT.test(context)) {
+    throw new CrawlError('NOT_RELEVANT', `Document is not about wells or groundwater (link "${String(p.linkText ?? '').slice(0, 80)}"): ${url}`);
   }
   ctx.progress.phase(`Downloading ${url}`);
   const { body, meta } = await ctx.http.request(url, { timeoutMs: 600_000 });

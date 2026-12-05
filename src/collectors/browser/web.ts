@@ -95,7 +95,8 @@ export const webBrowser: Collector = {
   async run(item, ctx) {
     if (!ctx.browser) throw new CrawlError('UNEXPECTED', 'Browser engine not available');
     const start = normalizeUrl(item.payload.url);
-    const site = registeredDomain(new URL(start).host);
+    const sites = new Set([registeredDomain(new URL(start).host)]);
+    const deadline = Date.now() + config.browser.maxSiteMs;
     const level = ctx.discovered?.evidence?.level;
     const notes: string[] = [];
     const page = await ctx.browser.newPage();
@@ -103,10 +104,12 @@ export const webBrowser: Collector = {
     try {
       ctx.progress.phase(`Opening ${start}`);
       const startMeta = await page.goto(start, { landing: true });
+      // A homepage that redirects to another domain (e.g. a short county domain) makes that domain the same site.
+      sites.add(registeredDomain(new URL(page.url()).host));
       let first = await readPage(page);
 
       if (ctx.discovered?.terms_decision === 'auto_gov_no_terms_found') {
-        const terms = first.links.find((l) => TERMS_LINK.test(`${l.text} ${l.href}`) && registeredDomain(new URL(l.href).host) === site);
+        const terms = first.links.find((l) => TERMS_LINK.test(`${l.text} ${l.href}`) && sites.has(registeredDomain(new URL(l.href).host)));
         if (terms) {
           const { text } = await ctx.http.getText(terms.href, { timeoutMs: 60_000 }).catch(() => ({ text: '' }));
           const snippet = prohibitionSnippet(text);
@@ -154,7 +157,7 @@ export const webBrowser: Collector = {
             continue;
           }
           if (SKIP_LINK.test(l.href) || !/^https?:$/.test(u.protocol)) continue;
-          const sameSite = registeredDomain(u.host) === site;
+          const sameSite = sites.has(registeredDomain(u.host));
           if (SERVICE_LINK.test(u.pathname)) {
             handOffSource(ctx, 'arcgis_service', `${u.origin}${u.pathname.replace(/\/+$/, '').replace(/\/\d+$/, '')}`, l.text, url);
             counts.services++;
@@ -191,6 +194,10 @@ export const webBrowser: Collector = {
 
       await process(start, 0, first, startMeta);
       while (queue.length && counts.pages < config.browser.maxPagesPerSite) {
+        if (Date.now() > deadline) {
+          notes.push(`Stopped after ${Math.round(config.browser.maxSiteMs / 60000)} minutes on this site (BROWSER_MAX_SITE_MS).`);
+          break;
+        }
         if (ctx.signal.aborted) throw new StoppedError();
         queue.sort((a, b) => b.score - a.score);
         const next = queue.shift()!;

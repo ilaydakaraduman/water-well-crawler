@@ -46,3 +46,10 @@ test('no county or agency names outside the census county list', () => {
 test('every nationwide host is documented with a purpose', () => {
   for (const [host, info] of Object.entries(NATIONWIDE_HOSTS)) assert.ok(info.purpose, host);
 });
+
+test('collectors have no side channels: no fs, fetch, process.env or playwright (02 §6 rule 7)', () => {
+  const found = files(path.join(SRC, 'collectors'))
+    .filter((f) => /from 'node:fs'|from 'playwright'|process\.env|(^|[^.\w])fetch\(/m.test(fs.readFileSync(f, 'utf8').replace(/page\.evaluate\([\s\S]*?\n\s*\}\)/g, '')))
+    .map((f) => path.relative(SRC, f));
+  assert.deepEqual(found, []);
+});

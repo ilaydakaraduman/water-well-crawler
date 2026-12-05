@@ -46,6 +46,7 @@ export const config = {
   browser: {
     maxPagesPerSite: int('BROWSER_MAX_PAGES_PER_SITE', 60),
     maxDepth: int('BROWSER_MAX_DEPTH', 3),
+    maxSiteMs: int('BROWSER_MAX_SITE_MS', 8 * 60_000),
     archiveMaxFolders: int('ARCHIVE_MAX_FOLDERS', 200),
   },
   secretValues,

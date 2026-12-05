@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { strToU8, zipSync } from 'fflate';
-import { createBrowserEngine } from '../src/collectors/browser/engine.ts';
+import { createBrowserEngine } from '../src/core/browser-engine.ts';
 import { COLLECTORS } from '../src/collectors/registry.ts';
 import { parseXlsx, sniff } from '../src/collectors/shared/tabular.ts';
 import { config } from '../src/config.ts';

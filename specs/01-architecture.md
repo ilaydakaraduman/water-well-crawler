@@ -39,8 +39,8 @@ v0.2: discovery and three approaches replace the state adapters. Work items make
 | Browser | `playwright` (Chromium), launched only when needed | **new dependency** |
 | robots.txt | `robots-parser` | as v0.1 |
 | CSV | `csv-parse`, `csv-stringify` | as v0.1 |
-| Excel | `exceljs` or `read-excel-file` (read only) | **new**, to pick in Phase 6 |
-| Zip reading | `yauzl` | **new** |
+| Excel | Minimal built-in XLSX reader (`collectors/shared/tabular.ts`, first sheet, shared and inline strings) on top of `fflate` | built in Phase 9; no Excel library |
+| Zip reading | `fflate` (`unzipSync` with an expansion cap) | **new** |
 | Sitemaps / XML | `fast-xml-parser` | **new** |
 | Point in polygon | Small ray-casting code in `src/geo/` | own code |
 | DB | `node:sqlite`, WAL | as v0.1 |

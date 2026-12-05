@@ -109,7 +109,7 @@ It also plans document archives, a data explorer, field-level provenance and sto
 - `src/collectors/shared/{vocab,tables,files,docClassify}.ts`.
 - `src/data/query.ts`, `src/web/dataApi.ts`.
 - Tests: `test/no-hardcoded-hosts.test.ts`, budget, scheduler, resume, discovery, collector fixtures (synthetic), Data API, Playwright end-to-end.
-- **Dependencies:** `playwright` (plus a Chromium download, about 150 MB), an Excel reader, `yauzl`, `fast-xml-parser`.
+- **Dependencies (as built):** `playwright` (plus a Chromium download, about 150 MB) and `fflate`. XLSX is read by a small built-in reader on `fflate`, and sitemaps and WebLink pages by regular expressions, so no Excel library, `yauzl` or `fast-xml-parser` was needed. The Playwright engine lives in `src/core/browser-engine.ts`, so `src/collectors/**` keeps no side channels (02 §6 rule 7).
 
 **Data**
 - Rename `data/` → `data-v1/` before the first v0.2 run. This is a rename, not a delete. `.gitignore` gets `data-v1/`.

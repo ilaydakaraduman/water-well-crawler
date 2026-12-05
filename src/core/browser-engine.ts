@@ -1,20 +1,28 @@
 
 import { chromium, type Browser, type BrowserContext, type Page, type Route } from 'playwright';
-import { config } from '../../config.ts';
-import type { BrowserEngine, BrowserScope, CapturedJson, GatedPage } from '../../core/browser.ts';
-import type { DocumentInfo } from '../../core/documents.ts';
-import { registeredDomain } from '../../core/hosts.ts';
-import { CAPTCHA_PAGE, type RunInfra } from '../../core/http.ts';
-import { normalizeUrl, redactUrl } from '../../core/url.ts';
+import { config } from '../config.ts';
+import type { BrowserEngine, BrowserScope, CapturedJson, GatedPage } from './browser.ts';
+import type { DocumentInfo } from './documents.ts';
+import { registeredDomain } from './hosts.ts';
+import { CAPTCHA_PAGE, type RunInfra } from './http.ts';
+import { normalizeUrl, redactUrl } from './url.ts';
 import {
   BlockedError, BudgetExhausted, CaptchaError, CrawlError, HostRefusedError, HttpError, LoginRequiredError, RobotsDisallowedError, StoppedError, type FetchMeta,
-} from '../../core/types.ts';
+} from './types.ts';
 
 const BLOCKED_TYPES = new Set(['image', 'media', 'font']);
 const ANALYTICS = /google-analytics|googletagmanager|doubleclick|facebook\.net|hotjar|newrelic|nr-data|segment\.(io|com)|clarity\.ms|adsystem/i;
 const ARCGIS_HOST = /(^|\.)arcgis\.com$|(^|\.)arcgisonline\.com$/i;
 const PAGE_TIMEOUT = 15_000;
 const MAX_CAPTURE = 5 * 1024 * 1024;
+const STEP_TIMEOUT = 30_000;
+
+/** Every page call gets a deadline: a dialog or a page that never settles must not hang the approach. */
+function withTimeout<T>(p: Promise<T>, what: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  return Promise.race([p, new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new CrawlError('HTTP_ERROR', `${what} timed out after ${STEP_TIMEOUT / 1000} s`)), STEP_TIMEOUT); })])
+    .finally(() => clearTimeout(timer));
+}
 
 const isArcgisService = (u: URL) => ARCGIS_HOST.test(u.host) || /\/arcgis\/rest\/services\//i.test(u.pathname) || /\/rest\/services\/.+\/(Feature|Map)Server/i.test(u.pathname);
 
@@ -38,6 +46,7 @@ async function newGatedPage(browser: Browser, infra: RunInfra, scope: BrowserSco
   const context: BrowserContext = await browser.newContext({ userAgent: config.userAgent, acceptDownloads: true, serviceWorkers: 'block', javaScriptEnabled: true });
   const page: Page = await context.newPage();
   page.setDefaultTimeout(PAGE_TIMEOUT);
+  page.on('dialog', (d) => void d.dismiss().catch(() => undefined));
   let captured: CapturedJson[] = [];
   let siteDomain = '';
   let gateError: Error | null = null;
@@ -105,7 +114,7 @@ async function newGatedPage(browser: Browser, infra: RunInfra, scope: BrowserSco
   });
 
   const checkWalls = async (url: string, status: number, landing: boolean) => {
-    const html = await page.content().catch(() => '');
+    const html = await withTimeout(page.content(), 'Reading the page').catch(() => '');
     if (CAPTCHA_PAGE.test(html) || /verify you are human|access denied/i.test(html.slice(0, 50_000))) {
       record(url, status, 'captcha', null, 'browser');
       throw Object.assign(new CaptchaError(redactUrl(url)), { manualUrl: url });
@@ -128,7 +137,7 @@ async function newGatedPage(browser: Browser, infra: RunInfra, scope: BrowserSco
     return stored.meta;
   };
 
-  const settle = async () => {
+  const settle = async (): Promise<void> => {
     await page.waitForLoadState('domcontentloaded', { timeout: PAGE_TIMEOUT }).catch(() => undefined);
     await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
   };
@@ -224,10 +233,9 @@ async function newGatedPage(browser: Browser, infra: RunInfra, scope: BrowserSco
       record(normalizeUrl(url), 200, 'ok', meta.rawRef, 'browser_download', bytes.length);
       return meta;
     },
-    evaluate: (fn, arg) => page.evaluate(fn as any, arg),
+    evaluate: (fn, arg) => withTimeout(page.evaluate(fn as any, arg), 'Page script'),
     async click(selector) {
-      await page.locator(selector).first().click({ timeout: PAGE_TIMEOUT });
-      await settle();
+      await withTimeout(page.locator(selector).first().click({ timeout: PAGE_TIMEOUT }).then(settle), 'Click');
       if (gateError) throw gateError;
     },
     url: () => page.url(),

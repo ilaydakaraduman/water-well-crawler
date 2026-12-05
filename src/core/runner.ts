@@ -306,6 +306,10 @@ export class RunService extends EventEmitter {
         },
       });
       approachStatus = Object.fromEntries(await coordinator.run());
+      // At the duration budget, approaches that still had work ended truncated, not stopped by the user.
+      if (String(controller.signal.reason) === 'deadline') {
+        for (const [a, s] of Object.entries(approachStatus)) if (s === 'stopped' || s === 'running' || s === 'waiting_budget') approachStatus[a] = 'truncated';
+      }
     }
     await engine?.close().catch(() => undefined);
     clearTimeout(deadline);
