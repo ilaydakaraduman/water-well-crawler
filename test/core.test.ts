@@ -50,3 +50,15 @@ test('resolveCounty accepts name, full name, FIPS and GEOID', () => {
   }
   assert.throws(() => resolveCounty('NC', 'Nowhere'));
 });
+
+test('wide quality rows without a sample date field are emitted, not crashed on', async () => {
+  const { buildSchema, emitRow } = await import('../src/collectors/shared/records.ts');
+  const f = (name: string, type = 'esriFieldTypeDouble') => ({ name, type });
+  const schema = buildSchema('Private well sampling results', [f('WELL_ID', 'esriFieldTypeString'), f('ARSENIC'), f('NITRATE'), f('LEAD'), f('URANIUM'), f('CHLORIDE')], 'OBJECTID');
+  assert.equal(schema.classification.wideAnalytes.length, 5);
+  const got: Record<string, unknown>[] = [];
+  const ctx = { records: { well: (r: any) => got.push({ well: r.source_record_id }), waterQuality: (r: any) => got.push({ q: r.characteristic, sampled: r.sampled_at }) } } as any;
+  const n = emitRow(ctx, schema, { WELL_ID: 'W1', ARSENIC: 1.2, NITRATE: 3, LEAD: null, URANIUM: '', CHLORIDE: 9 }, { meta: {} as any, rawLocator: 'r1', fallbackId: 'oid:1', county: { method: 'api_county_filter', detail: 't' } });
+  assert.equal(n, 4);
+  assert.deepEqual(got[1], { q: 'ARSENIC', sampled: undefined });
+});

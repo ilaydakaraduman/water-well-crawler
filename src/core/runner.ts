@@ -480,6 +480,7 @@ export class RunService extends EventEmitter {
       } else {
         const code = err instanceof CrawlError ? err.reasonCode : err instanceof SyntaxError ? 'PARSE_ERROR' : 'UNEXPECTED';
         log.error('collector.fail', `${code}: ${message}`);
+        if (code === 'UNEXPECTED') log.debug('collector.stack', String((err as Error).stack ?? '').split('\n').slice(0, 8).join(' | '));
         store.updateWorkItem(item.id, { status: 'failed', reason_code: code, reason_detail: message });
         setStatus({ status: 'failed', reason_code: code, reason_detail: message, manual_url: item.payload.url ?? null, phase: null });
       }

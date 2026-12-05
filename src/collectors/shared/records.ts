@@ -123,7 +123,8 @@ export function emitRow(ctx: CollectorContext, schema: Schema, attrs: Record<str
   }
   if (wideAnalytes.length) {
     // Wide format: one column per analyte on a well row → one quality record per filled column.
-    const sampled = pick({ sampled_at: schema.maps.water_quality.sampled_at }, attrs).out.sampled_at;
+    const dateField = schema.maps.water_quality.sampled_at;
+    const sampled = dateField ? pick({ sampled_at: dateField }, attrs).out.sampled_at : undefined;
     for (const f of wideAnalytes) {
       const v = attrs[f.name];
       if (v === null || v === undefined || v === '') continue;

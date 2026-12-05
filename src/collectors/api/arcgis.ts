@@ -121,8 +121,9 @@ export const arcgisLayers: Collector = {
       }
       if (layer.error || !layer.fields?.length || (layer.capabilities && !/query/i.test(layer.capabilities))) continue;
       const schema = buildSchema(`${ctx.source.name} ${layer.name}`, layer.fields, layer.objectIdField);
-      if (schema.classification.kind === 'not_relevant') {
-        ctx.log.info('collector.layer', `Layer ${entry.id} "${layer.name}" is not well, level or quality data; skipped`);
+      // Wells, samples and measurements are points (or tables); polygon and line layers are areas such as geology units.
+      if (schema.classification.kind === 'not_relevant' || /polygon|polyline/i.test(layer.geometryType ?? '')) {
+        ctx.log.info('collector.layer', `Layer ${entry.id} "${layer.name}" is not well, level or quality data${layer.geometryType ? ` (${layer.geometryType})` : ''}; skipped`);
         continue;
       }
       const filter = await countyFilter(ctx, layerUrl, layer);
