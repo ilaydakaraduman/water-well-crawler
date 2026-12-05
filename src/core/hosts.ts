@@ -13,7 +13,7 @@ export const NATIONWIDE_HOSTS: Record<string, { pathPrefix?: string; purpose: st
   'tigerweb.geo.census.gov': { purpose: 'Census county boundaries' },
 };
 
-/** The part of a host that an organization registers: "deq.nc.gov" → "nc.gov", "www.co.x.st.us" → "co.x.st.us". */
+/** The part of a host that an organization registers: "agency.example.gov" → "example.gov", "www.co.example.st.us" → "co.example.st.us". */
 export function registeredDomain(host: string): string {
   const h = host.toLowerCase().replace(/:\d+$/, '');
   if (/^\d+\.\d+\.\d+\.\d+$/.test(h) || h === 'localhost') return h;
@@ -48,6 +48,13 @@ export class HostPolicy {
     const host = new URL(url).host.toLowerCase();
     this.hosts.add(host);
     if (withSubdomains) this.domains.add(registeredDomain(host));
+  }
+
+  /** Withdraws a host accepted earlier in discovery (e.g. its terms prohibit automated access). */
+  revoke(url: string): void {
+    const host = new URL(url).host.toLowerCase();
+    this.hosts.delete(host);
+    this.domains.delete(registeredDomain(host));
   }
 
   allows(url: string): boolean {

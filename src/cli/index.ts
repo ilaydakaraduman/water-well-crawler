@@ -13,7 +13,7 @@ const EXIT = { completed: 0, completed_with_errors: 2, failed: 3, stopped: 4, us
 const USAGE = `wellcrawl <command>
   states
   counties <state>
-  crawl --state NC --county Mecklenburg [--approaches api,browser,download] [--seed URL ...]
+  crawl --state <ST> --county <name> [--approaches api,browser,download] [--seed URL ...]
         [--minutes 90] [--records N] [--downloads N] [--json]
   stop <runId>                 ask a running crawl (in any process) to stop
   resume <runId> [--json]      continue a stopped or interrupted run
