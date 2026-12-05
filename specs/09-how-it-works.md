@@ -249,3 +249,32 @@ This is the planned way to close the GW-1 driller-report gap, if the state archi
 - **No repeated discovery:** discovery isn't repeated, because the `discovered_sources` rows are reused.
 - **No duplicate records:** records are upserted on `(run_id, source_id, acquisition_method, source_record_id)` and their measurement keys, so a page processed again doesn't duplicate records.
 - **Day folder:** a resumed run keeps its original day folder and `collection_day`, even when it's resumed on a later date. The log records each stop and resume with timestamps.
+
+## 8. Validation runs (2026-12-05)
+
+Two counties were collected with the same build and no county-specific code or configuration (`test/no-hardcoded-hosts.test.ts` enforces this). Each run had a 45-minute budget, all three approaches, and equal shares (200,000 records each).
+
+| Run | County | Active | API | Browser | Download |
+|---|---|---|---|---|---|
+| `20261205024903-35cd1475` | Mecklenburg, NC | 25 min (all work done) | 12,206 wells · 6,059 levels · 768 quality | 0 records; 6 sites visited, files and services handed off | 322 wells · 57,018 quality · 1 file |
+| `20261205020359-7f0977cc` | Wake, NC | 45 min (truncated at the budget) | 74,621 wells · 60,080 levels | 0 records; 6 sites visited, files and services handed off | 7,986 wells · 6,007 quality |
+
+**Sources found at run time:**
+- **Mecklenburg:** the county's Private Wells layer (11,787 wells, assigned to the county by point-in-polygon); USGS WaterServices (322); NGWMN (1 well, 6,059 levels); NC DWR monitoring-network and PFAS layers; NURE uranium groundwater data (644 quality results); Public Water Supply sources (89); the Water Quality Portal.
+- **Wake:** the county's Septic and Well Points layer (66,434 points); USGS WaterServices (7,986 wells, 50,787 levels); NGWMN (9,293 levels); NC DWR sampled wells (46); the Water Quality Portal.
+
+**Duplicates:** both copies are kept and flagged. In Wake, the 7,986 USGS sites from WaterServices (API) and from WQP (download) match by ID. Row-number fallback IDs such as `OBJECTID:110` are never used as shared identifiers.
+
+**What the rules kept out:**
+- **robots.txt:** `api.waterdata.usgs.gov` (OGC API) and `maps.wake.gov` (the Wake County Wells geoprocessing service) disallow crawling. When `www.usgs.gov/robots.txt` or `waterservices.usgs.gov/robots.txt` timed out, the source was skipped for that run, so earlier runs of the same day lack NGWMN or WaterServices.
+- **Login and CAPTCHA:** token-protected ArcGIS services were skipped. A CAPTCHA on a single page skips only that page; a challenge wall stops the site. Neither is ever solved.
+- **Blocked sites:** `deq.nc.gov` answers the crawler with 403, so its document archives were not opened. No Laserfiche WebLink archive that allows crawling was found for either county, so there are no driller reports yet.
+- **Browser records:** the county and state websites hold no well tables or JSON. The browser's contribution is the files and services it finds and hands to the other approaches; those records count under the approach that collects them.
+
+**Bugs these runs exposed (all fixed and tested):**
+- a page that never settled hung the browser for 40 minutes; every page step now has a deadline, and each site has a time cap
+- a homepage redirecting to another county domain made the whole county site look off-site
+- unrelated PDFs (pool safety, sanitation rules) were stored as documents
+- a newsletter CAPTCHA ended an entire site crawl
+- a geology polygon layer was read as well-quality data
+- row-number IDs produced false duplicate flags

@@ -113,3 +113,18 @@ It also plans document archives, a data explorer, field-level provenance and sto
 
 **Data**
 - Rename `data/` → `data-v1/` before the first v0.2 run. This is a rename, not a delete. `.gitignore` gets `data-v1/`.
+
+## Running it
+
+```
+npm install && npx playwright install chromium-headless-shell
+npm run cli -- crawl --state NC --county Wake --max-minutes 45      # any state/county
+npm run cli -- days                                               # history by day
+npm run serve                                                     # http://127.0.0.1:3000 (localhost only)
+curl "http://127.0.0.1:3000/api/data/v1/days"
+curl "http://127.0.0.1:3000/api/data/v1/days/2026-12-05/records?state=NC&county=Wake&kind=wells&acquisition_method=api&limit=50"
+curl "http://127.0.0.1:3000/api/data/v1/records?from=2026-12-01&to=2026-12-31&state=NC&county=Mecklenburg&kind=water_quality&format=csv" -o quality.csv
+npm run cli -- export --day 2026-12-05 --state NC --county Mecklenburg --format csv
+```
+
+Validation results are in 09 §8.

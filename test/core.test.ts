@@ -62,3 +62,9 @@ test('wide quality rows without a sample date field are emitted, not crashed on'
   assert.equal(n, 4);
   assert.deepEqual(got[1], { q: 'ARSENIC', sampled: undefined });
 });
+
+test('row-number fallback IDs never count as shared identifiers', async () => {
+  const { isRowNumber } = await import('../src/core/matching.ts');
+  for (const id of ['OBJECTID:110', 'FID: 7', 'Wells.csv:row 5', 'page table 1 row 3']) assert.ok(isRowNumber(id), id);
+  for (const id of ['383532080512401', 'GW-1 1234', 'Q  66C1', 'USGS-353456080501501']) assert.ok(!isRowNumber(id), id);
+});

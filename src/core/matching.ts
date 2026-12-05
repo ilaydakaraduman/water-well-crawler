@@ -18,8 +18,11 @@ const ids = (w: Row): string[] => {
   } catch {
     // A malformed list only loses the alternative IDs.
   }
-  return [w.source_record_id, ...(Array.isArray(alt) ? alt : [])].filter(Boolean).map((i) => normalizeId(String(i)));
+  return [w.source_record_id, ...(Array.isArray(alt) ? alt : [])].filter((i) => i && !isRowNumber(String(i))).map((i) => normalizeId(String(i)));
 };
+
+/** Fallback IDs made from a row or object number ("OBJECTID:110", "Wells.csv:row 5") identify nothing outside their source. */
+export const isRowNumber = (id: string) => /^[A-Za-z_][\w ]*:\s*\d+$/.test(id) || /\brow \d+$/.test(id);
 
 /** Records from the same source and the same approach are never compared with each other. */
 const sameOrigin = (a: Row, b: Row) => a.source_id === b.source_id && a.acquisition_method === b.acquisition_method;
