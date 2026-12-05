@@ -1,5 +1,39 @@
+# Dependencies
 node_modules/
+
+# Runtime data: runs, raw downloads, documents, databases, exports
 data/
 data-v1/
+exports/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.run.lock
+
+# Scratch files
 tmp/
+
+# Local configuration and secrets (only the example is committed)
 .env
+.env.*
+!.env.example
+
+# Playwright browsers, reports and traces
+ms-playwright/
+.cache/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Logs and editor/OS files
+*.log
+npm-debug.log*
+coverage/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
