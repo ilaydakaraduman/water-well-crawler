@@ -205,11 +205,21 @@ export const webBrowser: Collector = {
         try {
           meta = await page.goto(next.url);
         } catch (err) {
+          if ((err as { pageOnly?: boolean }).pageOnly) {
+            notes.push(`Skipped ${next.url}: CAPTCHA form on that page (not solved, page left out).`);
+            continue;
+          }
           if (err instanceof StoppedError || (err instanceof CrawlError && (err.reasonCode === 'CAPTCHA' || err.reasonCode === 'TERMS_PROHIBITED'))) throw err;
           ctx.log.debug('browser.page', `${next.url}: ${(err as Error).message}`);
           continue;
         }
-        first = await readPage(page);
+        try {
+          first = await readPage(page);
+        } catch (err) {
+          // The page navigated (script redirect) while being read: skip it rather than fail the site.
+          ctx.log.debug('browser.page', `${next.url}: ${(err as Error).message}`);
+          continue;
+        }
         await process(next.url, next.depth, first, meta);
         ctx.progress.tick();
       }

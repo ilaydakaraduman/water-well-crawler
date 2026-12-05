@@ -116,8 +116,12 @@ async function newGatedPage(browser: Browser, infra: RunInfra, scope: BrowserSco
   const checkWalls = async (url: string, status: number, landing: boolean) => {
     const html = await withTimeout(page.content(), 'Reading the page').catch(() => '');
     if (CAPTCHA_PAGE.test(html) || /verify you are human|access denied/i.test(html.slice(0, 50_000))) {
-      record(url, status, 'captcha', null, 'browser');
-      throw Object.assign(new CaptchaError(redactUrl(url)), { manualUrl: url });
+      // A challenge wall (landing page, interstitial title, or a page that is little more than the challenge) stops
+      // the site. A CAPTCHA widget inside an ordinary page (e.g. a newsletter form) only rules out that page.
+      const textLength = await withTimeout(page.evaluate(() => document.body?.innerText.length ?? 0), 'Reading the page').catch(() => 0);
+      const wall = landing || status === 403 || textLength < 1500 || /<title>\s*(just a moment|attention required|access denied|security check)/i.test(html);
+      record(url, status, wall ? 'captcha' : 'captcha_widget', null, 'browser');
+      throw Object.assign(new CaptchaError(redactUrl(url)), { manualUrl: url, pageOnly: !wall });
     }
     if (landing && (await page.locator('input[type=password]').count()) > 0) {
       record(url, status, 'login', null, 'browser');
