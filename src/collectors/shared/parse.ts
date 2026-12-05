@@ -27,7 +27,25 @@ export function parseRdb(text: string): Record<string, string>[] {
   });
 }
 
-/** Well IDs written differently by different publishers compare equal after this. */
+/**
+ * Well IDs written differently by different publishers compare equal after this: an agency prefix such as
+ * "USGS-" or "21XYZ:" is dropped, and spaces and asterisks are removed.
+ */
 export function normalizeId(id: string): string {
-  return id.replace(/^(USGS-|USGS:|NCDWR:|NCDWR-|\d+NCDWR-)/i, '').replace(/[\s*]+/g, '').toUpperCase();
+  const compact = id.replace(/[\s*]+/g, '').toUpperCase();
+  const stripped = compact.replace(/^\d*[A-Z]{2,12}[-:]/, '');
+  // Short remainders such as "MW-1" → "1" would match unrelated wells, so those keep their prefix.
+  return stripped.length >= 4 ? stripped : compact;
+}
+
+/** Lenient date to ISO: 8-digit YYYYMMDD, epoch milliseconds (ArcGIS) and anything Date understands. */
+export function isoDate(v: unknown): string | undefined {
+  if (v === null || v === undefined || v === '') return undefined;
+  if (typeof v === 'number') return Number.isFinite(v) && v > 0 ? new Date(v).toISOString().slice(0, 10) : undefined;
+  const s = String(v).trim();
+  const compact = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (compact) return `${compact[1]}-${compact[2]}-${compact[3]}`;
+  if (/^\d{4}(-\d{2}){0,2}$/.test(s)) return s;
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? s : new Date(t).toISOString().slice(0, 10);
 }
