@@ -304,7 +304,7 @@ export class PoliteHttp {
     this.log = log;
   }
 
-  private count(delta: Partial<HttpCounters>): void {
+  count(delta: Partial<HttpCounters>): void {
     for (const [k, v] of Object.entries(delta)) this.counters[k as keyof HttpCounters] += v ?? 0;
     this.onCounts(delta);
     if (delta.bytes && this.scope.lane !== 'discovery') this.infra.budget.add(this.scope.lane as Approach, 'bytes', delta.bytes);

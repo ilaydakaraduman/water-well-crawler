@@ -402,7 +402,7 @@ export class RunService extends EventEmitter {
       source: { id: item.sourceId, name: sourceName, publisher: item.payload.publisher },
       signal: infra.signal,
       http,
-      browser: env.engine?.access({ collectorId: item.collectorId, sourceId: item.sourceId, owner: http.owner, log, documents }),
+      browser: env.engine?.access({ collectorId: item.collectorId, sourceId: item.sourceId, owner: http.owner, log, documents, http }),
       records: sink,
       documents,
       discovered: discovered ? { ...discovered, evidence: JSON.parse(discovered.evidence_json ?? '{}') } : undefined,
