@@ -25,6 +25,20 @@ robots.txt checked 2026-12-04.
 | .gov registry (CISA) | `raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv` | 404, so allowed | D3 official county and state domains | Columns: domain name, domain type, organization name, suborganization name, city, state, security contact email. The email column is dropped. Only second-level `.gov` domains are listed, so state agency subdomains (e.g. `deq.<state>.gov`) are reached through links and sitemaps from the state domain |
 | Wikidata | `query.wikidata.org/sparql`, `www.wikidata.org/w/api.php` | **Disallowed** for `*` | Not used | Only `Special:EntityData/<Q>.json` is allowed, and finding the Q-ID needs search, which is disallowed. Re-check if robots.txt changes |
 
+### Phase 0b results (2026-12-04)
+
+| Check | Result | Consequence for the implementation |
+|---|---|---|
+| TIGERweb county polygon | The service lists many vintages. The first layer named `Counties` (id 1) answers `where=GEOID='37119'&outSR=4326&maxAllowableOffset=0.001&f=geojson` with a 2 KB `Polygon`, plus `GEOID` and `NAME` | Pick the first layer named `Counties`. Accept `Polygon` and `MultiPolygon` |
+| ArcGIS search | Water terms AND (`"<County> County"` OR `"<State>"`) with a `bbox` gives about 500 hits per county. Relevant hits appear among them: Mecklenburg Private Wells, the NC DWR monitoring network with its quality and PFAS layers, NURE; for Wake, "Septic and Well Points" and "Wake County Wells". Many are irrelevant (boundaries, traffic stops) | Rank by water terms in title and tags, keep the top 25 services, and confirm relevance from layer fields (09 A4 step 3) |
+| ArcGIS org | Search results don't include `orgId`. `services*.arcgis.com/<orgId>/…` URLs contain it, and `portals/<orgId>` returns `name` (e.g. "NC Dept. of Environmental Quality", "Wake County", "City of Charlotte"). `accessInformation` often names the agency | Government check order: `.gov` service host → org name from portal info → `accessInformation` text |
+| ArcGIS item links | Descriptions of the NC DWR items link to `www.deq.nc.gov` pages | Accepted government items add linked `.gov` hosts as `agency_site` candidates (`discoveredBy: arcgis_item_link`) |
+| .gov registry | 17,207 rows. Fields contain quoted commas, so it needs a real CSV parser. Domain types are `County` and `State or territory` (not `State`). Matches: Mecklenburg → `mecklenburgcountync.gov`, `mecknc.gov`; Wake → `wakecountync.gov`, `wake.gov`; Franklin OH → `franklincountyohio.gov`. NC state rows (85) ranked by keywords include `ncdenr.gov` and `nconemap.gov`. The state portal `nc.gov` is a row of its own | Always include the state portal `<st>.gov` when it exists, since agency subdomains such as `deq.nc.gov` hang off it. Rank down health, Medicaid and cultural-resources rows |
+| Unreachable domains | `ncdenr.gov` and `www.ncdenr.gov` time out | Connection failures end that site's work item with a reason. They aren't fatal |
+| DEQ website | `www.deq.nc.gov` robots.txt allows content paths and lists a sitemap index (2 pages, 7,299 URLs, 118 match well keywords). The GW-1 page links to `ncwater.org`, which isn't a government domain | `ncwater.org` (NC DWR's own site) is only reachable as a seed URL. The v0.1 monitoring-network CSV is therefore expected to be **missing** unless given as a seed |
+| DEQ Laserfiche archive | `edocs.deq.nc.gov/WaterResources/` returns 200 with the title "Laserfiche WebLink", but `/robots.txt` resets the connection every time (3 tries) | Under 05 §2, robots.txt that can't be fetched means everything is disallowed. The archive is skipped as `ROBOTS_DISALLOWED` (robots.txt unavailable). The archive collector is tested against synthetic fixtures. Ask DEQ to fix robots.txt (§4) |
+| Esri terms | Desk review: public items are served anonymously through the documented REST API. Each item's `licenseInfo` carries the owner's terms (e.g. Mecklenburg: accuracy disclaimer, no prohibition) | Scan `licenseInfo` per item (05 §3.2). Not legal advice |
+
 ## 3. Expected findings for Mecklenburg County, NC (validation target only)
 
 These are the sources the v0.1 demo had hardcoded. The v0.2 live smoke test (07 §6) reports which of them discovery found and by which route. Missing ones point to discovery gaps to fix in a generic way, never by adding hosts to the code.
@@ -41,6 +55,7 @@ These are the sources the v0.1 demo had hardcoded. The v0.2 live smoke test (07 
 ## 4. Gaps, follow-ups and future work
 
 - **Ask USGS about API access.** `us.usgs.ogc` stays skipped because robots.txt disallows its data paths. Ask USGS whether automated use of the documented API is allowed despite that rule, and record the answer here before enabling it. This matters because WaterServices retires in early 2027.
+- **Ask NC DEQ about `edocs.deq.nc.gov/robots.txt`.** It resets the connection, so the crawler treats the archive as disallowed. If DEQ serves a robots.txt that allows it, the archive collector will use it without code changes.
 - **Document archives other than Laserfiche WebLink.** These include Accela Citizen Access, OnBase, generic file indexes, and Laserfiche WebLink in other versions. They need multi-field forms or per-product handling, so they're future work. Any adapter must detect the platform by content, not by host.
 - **Water levels embedded in scripts.** The v0.1 NC parser read `var wlvall = "…"`. A generic version could detect parallel date and value arrays in captured page data. It's listed as future work rather than a place-specific parser.
 - **Shapefile and File Geodatabase parsing.** v0.2 stores these files without parsing them.

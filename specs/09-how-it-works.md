@@ -54,7 +54,7 @@ Discovery runs once per run, before collection. It is capped by `DISCOVERY_MAX_M
    - how much its extent overlaps the county
    - whether the publisher is a government (05 §3.2)
 3. **Request, for each Web Map item:** GET `content/items/<id>/data` to read its operational layer URLs. These become map-service candidates.
-4. **Request, for each candidate's organization:** GET `portals/<orgId>?f=json` (cached per run) to read the org name and website for the government check.
+4. **Request, for each candidate's organization:** GET `portals/<orgId>?f=json` (cached per run) to read the org name for the government check. Search results don't include `orgId`, so it's read from `services*.arcgis.com/<orgId>/…` service URLs. Services on other hosts are checked by host (`.gov`) and by `accessInformation`.
 5. **Stored:**
    - map and feature services become `discovered_sources` (kind `arcgis_service`), marked for the API approach
    - file items (CSV, Excel, GeoJSON, Shapefile, FGDB) become kind `arcgis_file`, marked for the download approach
@@ -64,7 +64,9 @@ Discovery runs once per run, before collection. It is capped by `DISCOVERY_MAX_M
 1. **Request:** GET the CISA dotgov registry CSV (`raw.githubusercontent.com/cisagov/dotgov-data/main/current-full.csv`). The file has columns for domain, domain type, organization, suborganization, city, state and security contact email.
 2. **Select:**
    - **County sites:** `Domain type = County`, the state matches, and the organization name or domain contains the county name. Election and sheriff-only domains are ranked down.
-   - **State sites:** `Domain type = State` and the state matches, ranked by agency keywords (`environment`, `water`, `natural resources`, `health`, `geolog`, `deq`, `denr`, `dnr`, `dep`). The top `DISCOVERY_MAX_STATE_SITES` (default 5) are kept.
+   - **State sites:** `Domain type = State or territory` and the state matches, ranked by agency keywords (`environment`, `water`, `natural resources`, `geolog`, `deq`, `denr`, `dnr`, `dep` score higher than `health`; Medicaid and cultural rows rank down). The top `DISCOVERY_MAX_STATE_SITES` (default 5) are kept.
+   - **State portal:** `<st>.gov`, when the registry lists it, is always added. Agency subdomains such as `deq.<st>.gov` belong to it.
+   - **ArcGIS item links:** accepted government ArcGIS items from D2 add the `.gov` hosts linked in their description as `agency_site` candidates (`discoveredBy: arcgis_item_link`).
 3. **Stored:** kind `agency_site` with the matching registry row. The security contact email column is dropped and never stored in the DB.
 4. **Wikidata isn't used:** its robots.txt disallows `/sparql` on query.wikidata.org and `/w/api.php` on www.wikidata.org (checked 2026-12-04). Only entity pages are allowed, and those need an ID that can't be found without search.
 
