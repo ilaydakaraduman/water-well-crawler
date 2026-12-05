@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crawl Run</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body data-page="run">
+  <header class="top"><a class="brand" href="/">Water Well Crawler</a><nav><a href="/">New crawl</a><a href="/runs">Run history</a></nav></header>
+  <main>
+    <div class="title-row">
+      <div>
+        <h1 id="title">Loading</h1>
+        <p class="muted"><span id="status" class="pill"></span> <span id="elapsed"></span></p>
+      </div>
+      <div class="actions">
+        <button id="cancel" class="secondary" hidden>Cancel</button>
+        <a id="log-link" class="button secondary">View log</a>
+      </div>
+    </div>
+
+    <h2>Progress by source</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Source</th><th>Status</th><th class="n">Pages</th><th class="n">Wells</th><th class="n">Levels</th><th class="n">Quality</th><th>Current step or reason</th></tr></thead>
+      <tbody id="sources"></tbody>
+    </table></div>
+
+    <div class="title-row results-head">
+      <h2>Results</h2>
+      <div class="actions">
+        <a id="export-csv" class="button secondary">Export CSV</a>
+        <a id="export-json" class="button secondary">Export JSON</a>
+      </div>
+    </div>
+    <div class="filters">
+      <label>Source <select id="filter-source"><option value="">All sources</option></select></label>
+      <label>Type
+        <select id="filter-type">
+          <option value="wells">Wells</option>
+          <option value="water_levels">Water levels</option>
+          <option value="water_quality">Water quality</option>
+          <option value="driller_reports">Driller reports</option>
+        </select>
+      </label>
+      <label>Filter <input id="filter-q" type="search" placeholder="ID, name, characteristic"></label>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr id="result-head"></tr></thead>
+      <tbody id="result-rows"></tbody>
+    </table></div>
+    <div class="pager">
+      <button id="prev" class="secondary">Previous</button>
+      <span id="page-info" class="muted"></span>
+      <button id="next" class="secondary">Next</button>
+    </div>
+  </main>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

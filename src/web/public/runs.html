@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Run History</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body data-page="runs">
+  <header class="top"><a class="brand" href="/">Water Well Crawler</a><nav><a href="/">New crawl</a><a href="/runs" aria-current="page">Run history</a></nav></header>
+  <main>
+    <h1>Run history</h1>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Started</th><th>County</th><th>Status</th><th>Duration</th><th class="n">OK</th><th class="n">Skipped</th><th class="n">Failed</th><th class="n">Records</th><th>Links</th></tr></thead>
+      <tbody id="runs"></tbody>
+    </table></div>
+    <p id="empty" class="muted" hidden>No runs yet. <a href="/">Start a crawl</a>.</p>
+  </main>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

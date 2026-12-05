@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Water Well Crawler</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body data-page="home">
+  <header class="top"><a class="brand" href="/">Water Well Crawler</a><nav><a href="/" aria-current="page">New crawl</a><a href="/runs">Run history</a></nav></header>
+  <main>
+    <h1>Collect public well data for a county</h1>
+    <form id="crawl-form" class="panel form">
+      <label>State
+        <select id="state" required><option value="">Choose a state</option></select>
+      </label>
+      <label>County
+        <select id="county" required disabled><option value="">Choose a state first</option></select>
+      </label>
+      <button id="start" type="submit" disabled>Start crawl</button>
+    </form>
+    <p id="error" class="error" role="alert" hidden></p>
+    <section id="plan" hidden>
+      <h2>Sources this crawl will try</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Source</th><th>Publisher</th><th>Access</th><th>Terms</th><th>Note</th></tr></thead>
+        <tbody id="plan-rows"></tbody>
+      </table></div>
+      <label class="check"><input type="checkbox" id="allow-unreviewed"> Also try sources whose terms haven't been reviewed</label>
+    </section>
+  </main>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
